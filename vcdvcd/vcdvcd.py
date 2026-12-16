@@ -180,7 +180,8 @@ class VCDVCD(object):
                 continue
             if line0 == '#':
                 callbacks.time(self, time, cur_sig_vals)
-                time = int(line.split()[0][1:])
+                timestamp, *tokens = line.split()
+                time = int(timestamp[1:])
                 if first_time:
                     self.begintime = time
                     first_time = False
@@ -188,17 +189,16 @@ class VCDVCD(object):
                 self.signal_changed = False
                 if to_time is not None and time > to_time:
                     break
-                # If value change happens on same line, handle them here
-                changes = list(filter(None, line.split()[1:]))
-                if len(changes) > 0:
-                    for change in changes:
-                        if change[0] in self._VALUE:
-                            handle_value_change(change)
-                        elif change[0] in  self._VECTOR_VALUE_CHANGE:
-                            # This is not supported by this simple parser,
-                            # because the value and identifier are separated by
-                            # whitespace
-                            raise Exception("Vector value changes have to be on a separate line!")
+                # Vector and real changes consume the following identifier token.
+                changes = iter(tokens)
+                for change in changes:
+                    if change[0] in self._VALUE:
+                        handle_value_change(change)
+                    elif change[0] in self._VECTOR_VALUE_CHANGE:
+                        identifier_code = next(changes, None)
+                        if identifier_code is None:
+                            raise ValueError("Missing identifier after vector or real value change")
+                        handle_vector_value_change(f"{change} {identifier_code}")
             elif line0 in self._VECTOR_VALUE_CHANGE:
                 handle_vector_value_change(line)
             elif line0 in self._VALUE:
