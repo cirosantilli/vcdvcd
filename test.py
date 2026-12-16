@@ -75,6 +75,36 @@ $end
 #20  1"
 '''
 
+    def test_mixed_single_line_value_changes(self):
+        header = '''$timescale 1 us $end
+$scope module X $end
+$var wire 1 ! bit_value $end
+$var wire 4 1? nibble [3:0] $end
+$var real 1 b? analog_value $end
+$upscope $end
+$enddefinitions $end
+'''
+        packed_source = header + '#0 0! b0001 1? r-1.25 b?\n#10 r2.5 b? b1010 1? 1!\n#20\n'
+        split_source = header + '#0\n0!\nb0001 1?\nr-1.25 b?\n#10\nr2.5 b?\nb1010 1?\n1!\n#20\n'
+        packed = VCDVCD(vcd_string=packed_source)
+        split = VCDVCD(vcd_string=split_source)
+        limited = VCDVCD(vcd_string=packed_source, to_time=0)
+        expected = {
+            'X.bit_value': [(0, '0'), (10, '1')],
+            'X.nibble[3:0]': [(0, '0001'), (10, '1010')],
+            'X.analog_value': [(0, '-1.25'), (10, '2.5')],
+        }
+        for name, values in expected.items():
+            self.assertEqual(packed[name].tv, values)
+            self.assertEqual(split[name].tv, values)
+            self.assertEqual(limited[name].tv, values[:1])
+        self.assertEqual(packed.endtime, 20)
+
+    def test_single_line_vector_without_identifier(self):
+        source = "$var wire 4 ! nibble [3:0] $end\n$enddefinitions $end\n#0 b0001\n"
+        with self.assertRaisesRegex(ValueError, "Missing identifier"):
+            VCDVCD(vcd_string=source)
+
     def test_data(self):
         vcd = VCDVCD('counter_tb.vcd')
         signal = vcd['counter_tb.out[1:0]']
